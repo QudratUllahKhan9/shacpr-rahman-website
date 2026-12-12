@@ -1,24 +1,7 @@
-import React, { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
 import "./App.css";
 
-const SAMPLE_CERTIFICATES = {
-  "SHA-2026-001": {
-    holderName: "ZAHEER AHMED NAZIR AHMED",
-    courseName: "SHA BLS Provider",
-    trainingCenter: "EASTERN UNITED TRAINING CENTER",
-    validFrom: "04-Nov-2026",
-    expiryDate: "04-Nov-2028",
-    status: "Active",
-  },
-  "SHA-2026-002": {
-    holderName: "SARAH AL-MANSOOR",
-    courseName: "SHA ACLS Provider",
-    trainingCenter: "RIYADH MEDICAL TRAINING CENTER",
-    validFrom: "15-Jan-2026",
-    expiryDate: "15-Jan-2028",
-    status: "Active",
-  },
-};
+const BACKEND_URL = "https://shacpr-rahman-backend.vercel.app";
 
 function HeartBrandLogo({
   enTitle,
@@ -156,33 +139,131 @@ const ArrowRightIcon = () => (
   </svg>
 );
 
+function mapCertificateResponse(payload) {
+  const item =
+    payload?.certificate ||
+    payload?.data ||
+    (Array.isArray(payload) ? payload[0] : payload);
+
+  if (!item || typeof item !== "object") return null;
+
+  return {
+    holderName:
+      item.holderName ||
+      item.participantName ||
+      item.studentName ||
+      item.fullName ||
+      item.name ||
+      "",
+    courseName: item.courseName || item.course || item.courseTitle || "",
+    trainingCenter:
+      item.trainingCenter ||
+      item.centerName ||
+      item.center ||
+      item.organization ||
+      "",
+    validFrom:
+      item.validFrom || item.issueDate || item.issuedDate || item.fromDate || "",
+    expiryDate:
+      item.expiryDate ||
+      item.validUntil ||
+      item.validTo ||
+      item.expireDate ||
+      "",
+    status: item.status || (item.active === false ? "Inactive" : "Active"),
+  };
+}
+
 export default function App() {
   const [certId, setCertId] = useState("");
-  const [selectedCert, setSelectedCert] = useState(
-    SAMPLE_CERTIFICATES["SHA-2026-001"]
-  );
+  const [selectedCert, setSelectedCert] = useState(null);
+  const [loading, setLoading] = useState(false);
   const [searchMessage, setSearchMessage] = useState("");
   const [language, setLanguage] = useState("English");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const handleVerify = (e) => {
-    e.preventDefault();
-    const cleanedId = certId.trim().toUpperCase();
-
-    if (!cleanedId) {
-      setSearchMessage("Please enter an eCertificate ID (e.g. SHA-2026-001).");
+  const loadCertificateById = useCallback(async (idValue) => {
+    const trimmedId = String(idValue || "").trim();
+    if (!trimmedId) {
+      setSearchMessage("Please enter an eCertificate ID.");
       return;
     }
 
-    const found = SAMPLE_CERTIFICATES[cleanedId];
-    if (found) {
-      setSelectedCert(found);
+    setLoading(true);
+    setSearchMessage("");
+
+    try {
+      const nextUrl = `/Certificates/VerifyECertifictae?id=${encodeURIComponent(
+        trimmedId
+      )}`;
+      if (window.location.pathname + window.location.search !== nextUrl) {
+        window.history.pushState({}, "", nextUrl);
+      }
+    } catch {
+      // Ignore history API restrictions
+    }
+
+    const endpoints = [
+      `${BACKEND_URL}/api/certificates/${encodeURIComponent(trimmedId)}`,
+      `${BACKEND_URL}/api/certificates/verify/${encodeURIComponent(trimmedId)}`,
+      `${BACKEND_URL}/api/verify?id=${encodeURIComponent(trimmedId)}`,
+      `${BACKEND_URL}/Certificates/VerifyECertifictae?id=${encodeURIComponent(
+        trimmedId
+      )}`,
+    ];
+
+    let resolved = null;
+
+    for (const url of endpoints) {
+      try {
+        const response = await fetch(url, {
+          headers: { Accept: "application/json" },
+        });
+        if (!response.ok) continue;
+
+        const cType = response.headers.get("content-type") || "";
+        if (!cType.includes("application/json")) continue;
+
+        const json = await response.json();
+        if (json?.success === false) continue;
+
+        const mapped = mapCertificateResponse(json);
+        if (mapped && (mapped.holderName || mapped.courseName)) {
+          resolved = mapped;
+          break;
+        }
+      } catch {
+        // Try next endpoint
+      }
+    }
+
+    setLoading(false);
+
+    if (resolved) {
+      setSelectedCert(resolved);
       setSearchMessage("");
     } else {
-      setSearchMessage(
-        `No certificate found for "${certId}". Try SHA-2026-001 or SHA-2026-002.`
-      );
+      setSelectedCert(null);
+      setSearchMessage(`No certificate found for "${trimmedId}".`);
     }
+  }, []);
+
+  useEffect(() => {
+    const searchParams = new URLSearchParams(window.location.search);
+    const queryId =
+      searchParams.get("id") ||
+      searchParams.get("certId") ||
+      searchParams.get("certificateId");
+
+    if (queryId) {
+      setCertId(queryId);
+      loadCertificateById(queryId);
+    }
+  }, [loadCertificateById]);
+
+  const handleVerify = (e) => {
+    e.preventDefault();
+    loadCertificateById(certId);
   };
 
   return (
@@ -320,38 +401,53 @@ export default function App() {
             <h2 className="details-heading">Certificate Details</h2>
             <div className="details-line" />
 
-            {searchMessage && (
+            {loading && (
+              <div
+                className="verify-alert"
+                style={{
+                  backgroundColor: "#f0f9ff",
+                  borderLeftColor: "#0284c7",
+                  color: "#0369a1",
+                }}
+              >
+                Loading certificate details...
+              </div>
+            )}
+
+            {!loading && searchMessage && (
               <div className="verify-alert">{searchMessage}</div>
             )}
 
-            <div className="details-table">
-              <div className="details-row">
-                <span className="details-label">Certificate Holder Name:</span>
-                <span className="details-value">{selectedCert.holderName}</span>
+            {!loading && selectedCert && (
+              <div className="details-table">
+                <div className="details-row">
+                  <span className="details-label">Certificate Holder Name:</span>
+                  <span className="details-value">{selectedCert.holderName}</span>
+                </div>
+                <div className="details-row">
+                  <span className="details-label">Course Name:</span>
+                  <span className="details-value">{selectedCert.courseName}</span>
+                </div>
+                <div className="details-row">
+                  <span className="details-label">Training Center:</span>
+                  <span className="details-value">
+                    {selectedCert.trainingCenter}
+                  </span>
+                </div>
+                <div className="details-row">
+                  <span className="details-label">Certificate Valid From:</span>
+                  <span className="details-value">{selectedCert.validFrom}</span>
+                </div>
+                <div className="details-row">
+                  <span className="details-label">Certificate Expiry Date:</span>
+                  <span className="details-value">{selectedCert.expiryDate}</span>
+                </div>
+                <div className="details-row">
+                  <span className="details-label">Certificate Status:</span>
+                  <span className="details-value">{selectedCert.status}</span>
+                </div>
               </div>
-              <div className="details-row">
-                <span className="details-label">Course Name:</span>
-                <span className="details-value">{selectedCert.courseName}</span>
-              </div>
-              <div className="details-row">
-                <span className="details-label">Training Center:</span>
-                <span className="details-value">
-                  {selectedCert.trainingCenter}
-                </span>
-              </div>
-              <div className="details-row">
-                <span className="details-label">Certificate Valid From:</span>
-                <span className="details-value">{selectedCert.validFrom}</span>
-              </div>
-              <div className="details-row">
-                <span className="details-label">Certificate Expiry Date:</span>
-                <span className="details-value">{selectedCert.expiryDate}</span>
-              </div>
-              <div className="details-row">
-                <span className="details-label">Certificate Status:</span>
-                <span className="details-value">{selectedCert.status}</span>
-              </div>
-            </div>
+            )}
           </div>
         </div>
       </main>
@@ -551,8 +647,12 @@ export default function App() {
                   value={certId}
                   onChange={(e) => setCertId(e.target.value)}
                 />
-                <button type="submit" className="ecert-submit-btn">
-                  <span>VERIFY</span>
+                <button
+                  type="submit"
+                  className="ecert-submit-btn"
+                  disabled={loading}
+                >
+                  <span>{loading ? "VERIFYING..." : "VERIFY"}</span>
                   <ArrowRightIcon />
                 </button>
               </form>
