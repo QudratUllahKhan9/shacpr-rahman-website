@@ -3,6 +3,28 @@ import "./App.css";
 
 const BACKEND_URL = "https://shacpr-rahman-backend.vercel.app";
 
+function formatCertDate(dateInput) {
+  if (!dateInput) return "";
+  const str = String(dateInput).trim();
+
+  if (/^\d{2}-[A-Z]{3}-\d{4}$/i.test(str)) {
+    return str.toUpperCase();
+  }
+
+  const datePart = str.slice(0, 10);
+  const [year, month, day] = datePart.split("-");
+  if (!year || !month || !day) return str;
+
+  const months = [
+    "JAN", "FEB", "MAR", "APR", "MAY", "JUN",
+    "JUL", "AUG", "SEP", "OCT", "NOV", "DEC",
+  ];
+  const monthIdx = parseInt(month, 10) - 1;
+  if (monthIdx < 0 || monthIdx > 11) return str;
+
+  return `${String(day).padStart(2, "0")}-${months[monthIdx]}-${year}`;
+}
+
 function HeartBrandLogo({
   enTitle,
   arTitle,
@@ -162,14 +184,16 @@ function mapCertificateResponse(payload) {
       item.center ||
       item.organization ||
       "",
-    validFrom:
-      item.validFrom || item.issueDate || item.issuedDate || item.fromDate || "",
-    expiryDate:
+    validFrom: formatCertDate(
+      item.validFrom || item.issueDate || item.issuedDate || item.fromDate || ""
+    ),
+    expiryDate: formatCertDate(
       item.expiryDate ||
-      item.validUntil ||
-      item.validTo ||
-      item.expireDate ||
-      "",
+        item.validUntil ||
+        item.validTo ||
+        item.expireDate ||
+        ""
+    ),
     status: item.status || (item.active === false ? "Inactive" : "Active"),
   };
 }
@@ -228,7 +252,14 @@ export default function App() {
         if (json?.success === false) continue;
 
         const mapped = mapCertificateResponse(json);
-        if (mapped && (mapped.holderName || mapped.courseName)) {
+        if (
+          mapped &&
+          (mapped.holderName ||
+            mapped.courseName ||
+            mapped.trainingCenter ||
+            mapped.validFrom ||
+            mapped.expiryDate)
+        ) {
           resolved = mapped;
           break;
         }
