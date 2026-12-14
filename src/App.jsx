@@ -371,8 +371,7 @@ export default function App() {
       setSearchMessage(`No certificate found for "${trimmedId}".`);
     }
   }, []);
-
-  useEffect(() => {
+useEffect(() => {
     const searchParams = new URLSearchParams(window.location.search);
     const queryId =
       searchParams.get("id") ||
@@ -385,12 +384,21 @@ export default function App() {
       "";
 
     if (queryId) {
-      setCertId(queryId);
       setPageKey(resolvePageKey(queryPage));
       loadCertificateById(queryId, queryPage);
     }
   }, [loadCertificateById]);
 
+  const handleVerify = (e) => {
+    e.preventDefault();
+    const idToVerify =
+      certId.trim() ||
+      selectedCert?.registrationId ||
+      selectedCert?.raw?.id ||
+      selectedCert?.raw?._id ||
+      "";
+    loadCertificateById(idToVerify, PAGE_NUM[pageKey] || "");
+  };
   const handleVerify = (e) => {
     e.preventDefault();
     loadCertificateById(certId, PAGE_NUM[pageKey] || "");
