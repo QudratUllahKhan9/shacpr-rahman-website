@@ -61,7 +61,6 @@ const PAGE_DEFAULTS = {
   yellow: "SHA HSFA CPR AED COURSE",
 };
 
-
 const isHsfaName = (v) =>
   /hsfa|heartsaver|heart\s*saver|first\s*aid/i.test(v || "");
 
@@ -371,7 +370,8 @@ export default function App() {
       setSearchMessage(`No certificate found for "${trimmedId}".`);
     }
   }, []);
-useEffect(() => {
+
+  useEffect(() => {
     const searchParams = new URLSearchParams(window.location.search);
     const queryId =
       searchParams.get("id") ||
@@ -391,15 +391,9 @@ useEffect(() => {
 
   const handleVerify = (e) => {
     e.preventDefault();
-    const idToVerify =
-      certId.trim() ||
-      selectedCert?.registrationId ||
-      selectedCert?.raw?.id ||
-      selectedCert?.raw?._id ||
-      "";
-    loadCertificateById(idToVerify, PAGE_NUM[pageKey] || "");
+    loadCertificateById(certId, PAGE_NUM[pageKey] || "");
   };
- 
+
   // scanned DOCUMENT ka course — record ka single name nahi
   const shownCourse = selectedCert
     ? courseForScannedPage(selectedCert.raw || selectedCert, pageKey)
@@ -567,7 +561,6 @@ useEffect(() => {
                   <span className="details-label">Course Name:</span>
                   <span className="details-value">{shownCourse}</span>
                 </div>
-               
                 <div className="details-row">
                   <span className="details-label">Training Center:</span>
                   <span className="details-value">
@@ -586,7 +579,6 @@ useEffect(() => {
                   <span className="details-label">Certificate Status:</span>
                   <span className="details-value">{selectedCert.status}</span>
                 </div>
-              
               </div>
             )}
           </div>
