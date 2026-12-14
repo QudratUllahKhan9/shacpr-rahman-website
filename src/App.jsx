@@ -561,29 +561,29 @@ export default function App() {
               <div className="details-table">
                 <div className="details-row">
                   <span className="details-label">Certificate Holder Name:</span>
-                  <span className="details-value">{selectedCert.holderName}</span>
+                  <span className="details-value"> {selectedCert.holderName}</span>
                 </div>
                 <div className="details-row">
                   <span className="details-label">Course Name:</span>
-                  <span className="details-value">{shownCourse}</span>
+                  <span className="details-value"> {shownCourse}</span>
                 </div>
                 <div className="details-row">
                   <span className="details-label">Training Center:</span>
                   <span className="details-value">
-                    {selectedCert.trainingCenter}
+                     {selectedCert.trainingCenter}
                   </span>
                 </div>
                 <div className="details-row">
                   <span className="details-label">Certificate Valid From:</span>
-                  <span className="details-value">{selectedCert.validFrom}</span>
+                  <span className="details-value"> {selectedCert.validFrom}</span>
                 </div>
                 <div className="details-row">
                   <span className="details-label">Certificate Expiry Date:</span>
-                  <span className="details-value">{selectedCert.expiryDate}</span>
+                  <span className="details-value"> {selectedCert.expiryDate}</span>
                 </div>
                 <div className="details-row">
                   <span className="details-label">Certificate Status:</span>
-                  <span className="details-value">{selectedCert.status}</span>
+                  <span className="details-value"> {selectedCert.status}</span>
                 </div>
               </div>
             )}
