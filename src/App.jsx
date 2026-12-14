@@ -61,12 +61,6 @@ const PAGE_DEFAULTS = {
   yellow: "SHA HSFA CPR AED COURSE",
 };
 
-const PAGE_LABELS = {
-  red1: "Certificate (Red)",
-  red2: "Certificate (Red) — 2nd",
-  blue: "BLS Provider Card (Blue)",
-  yellow: "Heartsaver First Aid Card (Yellow)",
-};
 
 const isHsfaName = (v) =>
   /hsfa|heartsaver|heart\s*saver|first\s*aid/i.test(v || "");
@@ -569,12 +563,7 @@ export default function App() {
                   <span className="details-label">Course Name:</span>
                   <span className="details-value">{shownCourse}</span>
                 </div>
-                /* {pageKey && (
-                  <div className="details-row">
-                    <span className="details-label">Document:</span>
-                    <span className="details-value">{PAGE_LABELS[pageKey]}</span>
-                  </div>
-                )} */
+               
                 <div className="details-row">
                   <span className="details-label">Training Center:</span>
                   <span className="details-value">
