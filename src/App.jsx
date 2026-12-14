@@ -569,12 +569,12 @@ export default function App() {
                   <span className="details-label">Course Name:</span>
                   <span className="details-value">{shownCourse}</span>
                 </div>
-                {pageKey && (
+                /* {pageKey && (
                   <div className="details-row">
                     <span className="details-label">Document:</span>
                     <span className="details-value">{PAGE_LABELS[pageKey]}</span>
                   </div>
-                )}
+                )} */
                 <div className="details-row">
                   <span className="details-label">Training Center:</span>
                   <span className="details-value">
