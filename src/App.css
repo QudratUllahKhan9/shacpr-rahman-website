@@ -879,16 +879,15 @@ select {
   }
 
   .details-row {
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 10px;
+    grid-template-columns: 136px minmax(0, 1fr);
+    gap: 12px;
     align-items: center;
     font-size: 12px;
-    line-height: 1.3;
+    line-height: 1.35;
   }
 
   .details-label {
     white-space: nowrap;
-    line-height: 1.3;
   }
 
   .details-value {
@@ -896,7 +895,6 @@ select {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    line-height: 1.3;
   }
 
   .portal-footer {
