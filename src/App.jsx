@@ -391,7 +391,13 @@ export default function App() {
 
   const handleVerify = (e) => {
     e.preventDefault();
-    loadCertificateById(certId, PAGE_NUM[pageKey] || "");
+    const idToVerify =
+      certId.trim() ||
+      selectedCert?.registrationId ||
+      selectedCert?.raw?.id ||
+      selectedCert?.raw?._id ||
+      "";
+    loadCertificateById(idToVerify, PAGE_NUM[pageKey] || "");
   };
 
   // scanned DOCUMENT ka course — record ka single name nahi
