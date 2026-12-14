@@ -62,7 +62,7 @@ select {
 }
 
 /* =========================================================
-   1. DESKTOP TOP UTILITY BAR
+1. DESKTOP TOP UTILITY BAR
    ========================================================= */
 .top-bar {
   background-color: var(--teal-deeper);
@@ -114,7 +114,7 @@ select {
 }
 
 /* =========================================================
-   2. HERO BANNER & NAVBAR
+2. HERO BANNER & NAVBAR
    ========================================================= */
 .hero-banner-section {
   position: relative;
@@ -420,7 +420,7 @@ select {
 }
 
 /* =========================================================
-   3. MAIN CONTENT & CERTIFICATE DETAILS CARD
+3. MAIN CONTENT & CERTIFICATE DETAILS CARD
    ========================================================= */
 .main-content-area {
   flex: 1;
@@ -469,7 +469,7 @@ select {
 
 .details-row {
   display: grid;
-  grid-template-columns: 230px 1fr;
+  grid-template-columns: 230px minmax(0, 1fr);
   align-items: start;
   gap: 16px;
   font-size: 15px;
@@ -479,16 +479,19 @@ select {
 .details-label {
   font-weight: 600;
   color: #475569;
+  overflow-wrap: break-word;
 }
 
 .details-value {
+  min-width: 0;
   font-weight: 400;
   color: #64748b;
-  word-break: break-word;
+  overflow-wrap: anywhere;
+  word-break: normal;
 }
 
 /* =========================================================
-   4. DARK TEAL FOOTER
+4. DARK TEAL FOOTER
    ========================================================= */
 .portal-footer {
   background-color: var(--teal-dark);
@@ -742,7 +745,7 @@ select {
 }
 
 /* =========================================================
-   5. TABLET & MOBILE RESPONSIVE BREAKPOINTS
+5. TABLET & MOBILE RESPONSIVE BREAKPOINTS
    ========================================================= */
 @media (max-width: 1080px) {
   .navbar-menu {
@@ -875,9 +878,18 @@ select {
   }
 
   .details-row {
-    grid-template-columns: 126px 1fr;
+    grid-template-columns: 112px minmax(0, 1fr);
     gap: 14px;
+    align-items: center;
     font-size: 14px;
+  }
+
+  .details-label {
+    line-height: 1.35;
+  }
+
+  .details-value {
+    line-height: 1.4;
   }
 
   .portal-footer {
