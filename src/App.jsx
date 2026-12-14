@@ -582,14 +582,7 @@ export default function App() {
                   <span className="details-label">Certificate Status:</span>
                   <span className="details-value">{selectedCert.status}</span>
                 </div>
-                {selectedCert.registrationId && (
-                  <div className="details-row">
-                    <span className="details-label">Registration ID:</span>
-                    <span className="details-value">
-                      {selectedCert.registrationId}
-                    </span>
-                  </div>
-                )}
+              
               </div>
             )}
           </div>
