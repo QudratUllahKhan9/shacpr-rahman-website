@@ -399,11 +399,7 @@ useEffect(() => {
       "";
     loadCertificateById(idToVerify, PAGE_NUM[pageKey] || "");
   };
-  const handleVerify = (e) => {
-    e.preventDefault();
-    loadCertificateById(certId, PAGE_NUM[pageKey] || "");
-  };
-
+ 
   // scanned DOCUMENT ka course — record ka single name nahi
   const shownCourse = selectedCert
     ? courseForScannedPage(selectedCert.raw || selectedCert, pageKey)
