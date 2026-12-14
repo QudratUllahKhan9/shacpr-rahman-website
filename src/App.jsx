@@ -25,6 +25,97 @@ function formatCertDate(dateInput) {
   return `${String(day).padStart(2, "0")}-${months[monthIdx]}-${year}`;
 }
 
+// ---------------------------------------------------------------------------
+// EK record se CHAAR document chhapte hain, aur har document ka apna course
+// hota hai — is liye har QR batata hai kaunsa document scan hua:
+//
+//   ?id=112290&c=1  page 1 · red certificate   -> courseRed1
+//   ?id=112290&c=2  page 2 · red certificate   -> courseRed2
+//   ?id=112290&c=3  page 3 · blue BLS card     -> courseBlue
+//   ?id=112290&c=4  page 4 · yellow HSFA card  -> courseYellow
+//
+// `page=red1|red2|blue|yellow` alias bhi chalta hai. Key na ho (purana
+// printed QR) to record ka apna courseName dikhta hai.
+const PAGE_KEYS = ["red1", "red2", "blue", "yellow"];
+
+const PAGE_NUM = { red1: "1", red2: "2", blue: "3", yellow: "4" };
+
+const PAGE_ALIASES = {
+  red1: ["red1", "1", "p1", "cert1", "cert-1", "red"],
+  red2: ["red2", "2", "p2", "cert2", "cert-2"],
+  blue: ["blue", "3", "p3", "bls", "card1", "card-1"],
+  yellow: ["yellow", "4", "p4", "hsfa", "card2", "card-2"],
+};
+
+const PAGE_FIELDS = {
+  red1: ["courseRed1", "course1", "courseName1", "courseNameRed1"],
+  red2: ["courseRed2", "course2", "courseName2", "courseNameRed2"],
+  blue: ["courseBlue", "course3", "courseName3", "courseNameBlue"],
+  yellow: ["courseYellow", "course4", "courseName4", "courseNameYellow"],
+};
+
+const PAGE_DEFAULTS = {
+  red1: "SHA BLS PROVIDER",
+  red2: "SHA HSFA CPR AED COURSE",
+  blue: "SHA BLS Provider",
+  yellow: "SHA HSFA CPR AED COURSE",
+};
+
+const PAGE_LABELS = {
+  red1: "Certificate (Red)",
+  red2: "Certificate (Red) — 2nd",
+  blue: "BLS Provider Card (Blue)",
+  yellow: "Heartsaver First Aid Card (Yellow)",
+};
+
+const isHsfaName = (v) =>
+  /hsfa|heartsaver|heart\s*saver|first\s*aid/i.test(v || "");
+
+function resolvePageKey(raw) {
+  const value = String(raw || "").trim().toLowerCase();
+  if (!value) return "";
+  for (const key of PAGE_KEYS) {
+    if (PAGE_ALIASES[key].includes(value)) return key;
+  }
+  return "";
+}
+
+function pageCoursesOf(item) {
+  const out = {};
+  const list = Array.isArray(item?.courses) ? item.courses : [];
+  PAGE_KEYS.forEach((key, idx) => {
+    let value = "";
+    for (const field of PAGE_FIELDS[key]) {
+      const candidate = item?.[field];
+      if (typeof candidate === "string" && candidate.trim()) {
+        value = candidate.trim();
+        break;
+      }
+    }
+    if (!value && typeof list[idx] === "string" && list[idx].trim()) {
+      value = list[idx].trim();
+    }
+    out[key] = value;
+  });
+  return out;
+}
+
+// Is document ka course — pageKey scanned QR se aata hai.
+export function courseForScannedPage(item, pageKey) {
+  if (!item) return "";
+  const main = String(item.courseName || "").trim();
+  if (!pageKey) return main || PAGE_DEFAULTS.red1;
+
+  const own = pageCoursesOf(item)[pageKey];
+  if (own) return own;
+
+  if (pageKey === "red1") return main || PAGE_DEFAULTS.red1;
+  if (pageKey === "red2") {
+    return isHsfaName(main) ? "SHA BLS PROVIDER" : PAGE_DEFAULTS.red2;
+  }
+  return PAGE_DEFAULTS[pageKey];
+}
+
 function HeartBrandLogo({
   enTitle,
   arTitle,
@@ -195,6 +286,10 @@ function mapCertificateResponse(payload) {
         ""
     ),
     status: item.status || (item.active === false ? "Inactive" : "Active"),
+    registrationId: item.registrationId || item.regId || "",
+    courses: pageCoursesOf(item),
+    // poora record — QR ka page key apna course yahan se chunta hai
+    raw: item,
   };
 }
 
@@ -205,9 +300,13 @@ export default function App() {
   const [searchMessage, setSearchMessage] = useState("");
   const [language, setLanguage] = useState("English");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  // scanned QR kis document ka hai? ("" = specify nahi kiya)
+  const [pageKey, setPageKey] = useState("");
 
-  const loadCertificateById = useCallback(async (idValue) => {
+  const loadCertificateById = useCallback(async (idValue, pageArg) => {
     const trimmedId = String(idValue || "").trim();
+    const nextPageKey = resolvePageKey(pageArg);
+    if (pageArg !== undefined) setPageKey(nextPageKey);
     if (!trimmedId) {
       setSearchMessage("Please enter an eCertificate ID.");
       return;
@@ -219,7 +318,7 @@ export default function App() {
     try {
       const nextUrl = `/Certificates/VerifyECertifictae?id=${encodeURIComponent(
         trimmedId
-      )}`;
+      )}${nextPageKey ? `&c=${PAGE_NUM[nextPageKey]}` : ""}`;
       if (window.location.pathname + window.location.search !== nextUrl) {
         window.history.pushState({}, "", nextUrl);
       }
@@ -285,17 +384,28 @@ export default function App() {
       searchParams.get("id") ||
       searchParams.get("certId") ||
       searchParams.get("certificateId");
+    const queryPage =
+      searchParams.get("c") ||
+      searchParams.get("page") ||
+      searchParams.get("doc") ||
+      "";
 
     if (queryId) {
       setCertId(queryId);
-      loadCertificateById(queryId);
+      setPageKey(resolvePageKey(queryPage));
+      loadCertificateById(queryId, queryPage);
     }
   }, [loadCertificateById]);
 
   const handleVerify = (e) => {
     e.preventDefault();
-    loadCertificateById(certId);
+    loadCertificateById(certId, PAGE_NUM[pageKey] || "");
   };
+
+  // scanned DOCUMENT ka course — record ka single name nahi
+  const shownCourse = selectedCert
+    ? courseForScannedPage(selectedCert.raw || selectedCert, pageKey)
+    : "";
 
   return (
     <div className="portal-wrapper">
@@ -457,8 +567,14 @@ export default function App() {
                 </div>
                 <div className="details-row">
                   <span className="details-label">Course Name:</span>
-                  <span className="details-value">{selectedCert.courseName}</span>
+                  <span className="details-value">{shownCourse}</span>
                 </div>
+                {pageKey && (
+                  <div className="details-row">
+                    <span className="details-label">Document:</span>
+                    <span className="details-value">{PAGE_LABELS[pageKey]}</span>
+                  </div>
+                )}
                 <div className="details-row">
                   <span className="details-label">Training Center:</span>
                   <span className="details-value">
@@ -477,6 +593,14 @@ export default function App() {
                   <span className="details-label">Certificate Status:</span>
                   <span className="details-value">{selectedCert.status}</span>
                 </div>
+                {selectedCert.registrationId && (
+                  <div className="details-row">
+                    <span className="details-label">Registration ID:</span>
+                    <span className="details-value">
+                      {selectedCert.registrationId}
+                    </span>
+                  </div>
+                )}
               </div>
             )}
           </div>
