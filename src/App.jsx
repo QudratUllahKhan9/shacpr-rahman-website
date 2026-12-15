@@ -63,20 +63,11 @@ const PAGE_DEFAULTS = {
   yellow: "SHA HSFA CPR AED COURSE",
 };
 
-const PAGE_LABELS = {
-  red1: "Certificate (Red)",
-  red2: "Certificate (Red) — 2nd",
-  blue: "BLS Provider Card (Blue)",
-  yellow: "Heartsaver First Aid Card (Yellow)",
-};
-
 const isHsfaName = (v) =>
   /hsfa|heartsaver|heart\s*saver|first\s*aid/i.test(v || "");
 
-// ONE person = TWO certificates, each with its OWN eCertificate ID:
-//   ?id=123-HSFA  -> SHA HSFA CPR AED COURSE (red cert #2 + yellow card)
-//   ?id=123-BLS   -> SHA BLS PROVIDER       (red cert #1 + blue card)
-// Verifying the base id (123) answers with BOTH, same holder data.
+const isBlsName = (v) => /\bbls\b/i.test(v || "");
+
 const ID_SUFFIX = { bls: "-BLS", hsfa: "-HSFA" };
 
 const CERT_LABEL = {
@@ -100,6 +91,12 @@ const kindOfId = (v) => {
   const s = String(v || "").trim();
   if (/-HSFA$/i.test(s)) return "hsfa";
   if (/-BLS$/i.test(s)) return "bls";
+  return "";
+};
+
+const kindFromPageKey = (pageKey) => {
+  if (pageKey === "red2" || pageKey === "yellow") return "hsfa";
+  if (pageKey === "red1" || pageKey === "blue") return "bls";
   return "";
 };
 
@@ -148,7 +145,6 @@ export function courseForScannedPage(item, pageKey) {
   const own = pageCoursesOf(item)[pageKey];
   if (own) return own;
 
-  // old record with a single courseName — keep that name where it belongs
   if (pageKey === "red1") return main || PAGE_DEFAULTS.red1;
   if (pageKey === "red2") {
     return isHsfaName(main) ? "SHA BLS PROVIDER" : PAGE_DEFAULTS.red2;
@@ -337,10 +333,30 @@ function mapOneCertificate(item, kind) {
   };
 }
 
-// A backend answer -> the list of certificates this ID stands for.
-// New backend sends `certificates: [...]` (both IDs). An old record with a
-// single eCertificateID is split into its …-HSFA and …-BLS pair.
-function mapCertificates(payload) {
+function inferCertificateKind(entry, fallbackItem) {
+  const explicitKind = String(entry?.kind || entry?.type || entry?.certType || "")
+    .trim()
+    .toLowerCase();
+  if (explicitKind === "hsfa" || explicitKind === "bls") {
+    return explicitKind;
+  }
+
+  const fromId = kindOfId(entry?.eCertificateID || fallbackItem?.eCertificateID);
+  if (fromId) return fromId;
+
+  const courseText =
+    entry?.courseName ||
+    entry?.label ||
+    fallbackItem?.courseName ||
+    "";
+  if (isHsfaName(courseText)) return "hsfa";
+  if (isBlsName(courseText)) return "bls";
+
+  return "";
+}
+
+// Always returns AT MOST ONE certificate matching the requested ID / kind.
+function mapSingleCertificate(payload, requestedId = "", requestedPageKey = "") {
   const item =
     payload?.certificate ||
     payload?.data ||
@@ -352,12 +368,18 @@ function mapCertificates(payload) {
       ? payload
       : null;
 
+  const targetId = String(requestedId || "").trim().toLowerCase();
+  const explicitKindFromId = kindOfId(requestedId);
+  const explicitKindFromPage = kindFromPageKey(requestedPageKey);
+
+  let mappedList = [];
+
   if (list && list.length) {
-    return list
+    mappedList = list
       .map((entry) => {
-        const kind = entry.kind || kindOfId(entry.eCertificateID);
         const merged = { ...item, ...entry };
-        const mapped = mapOneCertificate(merged, kind || "bls");
+        const kind = inferCertificateKind(entry, merged) || "bls";
+        const mapped = mapOneCertificate(merged, kind);
         if (mapped && entry.courseName) mapped.courseName = entry.courseName;
         if (mapped && Array.isArray(entry.documents)) {
           mapped.documents = entry.documents.join(" · ");
@@ -365,11 +387,34 @@ function mapCertificates(payload) {
         return mapped;
       })
       .filter(Boolean);
+  } else if (item && typeof item === "object") {
+    const singleKind =
+      explicitKindFromId ||
+      explicitKindFromPage ||
+      inferCertificateKind(item, item) ||
+      "bls";
+
+    const one = mapOneCertificate(item, singleKind);
+    mappedList = one ? [one] : [];
   }
 
-  if (!item || typeof item !== "object") return [];
+  if (!mappedList.length) return [];
 
-  return ["hsfa", "bls"].map((kind) => mapOneCertificate(item, kind)).filter(Boolean);
+  if (targetId) {
+    const exactMatch = mappedList.find(
+      (c) => String(c.eCertificateID || "").trim().toLowerCase() === targetId
+    );
+    if (exactMatch) return [exactMatch];
+  }
+
+  const desiredKind = explicitKindFromId || explicitKindFromPage;
+  if (desiredKind) {
+    const kindMatch = mappedList.find((c) => c.kind === desiredKind);
+    if (kindMatch) return [kindMatch];
+  }
+
+  // Never show both certificates together; return only the first match.
+  return [mappedList[0]];
 }
 
 export default function App() {
@@ -379,7 +424,6 @@ export default function App() {
   const [searchMessage, setSearchMessage] = useState("");
   const [language, setLanguage] = useState("English");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  // which of the 4 documents did the scanned QR point at? ("" = not specified)
   const [pageKey, setPageKey] = useState("");
 
   const loadCertificateById = useCallback(async (idValue, pageArg) => {
@@ -429,7 +473,7 @@ export default function App() {
         const json = await response.json();
         if (json?.success === false) continue;
 
-        const mapped = mapCertificates(json);
+        const mapped = mapSingleCertificate(json, trimmedId, nextPageKey);
         if (mapped.length && mapped.some((c) => c.holderName || c.courseName)) {
           resolved = mapped;
           break;
@@ -473,9 +517,6 @@ export default function App() {
     e.preventDefault();
     loadCertificateById(certId, PAGE_NUM[pageKey] || "");
   };
-
-  // pageKey only marks WHICH document was scanned; the list below shows both
-  // certificates of the person, each with its own ID and course.
 
   return (
     <div className="portal-wrapper">
@@ -648,9 +689,6 @@ export default function App() {
                         marginBottom: "6px",
                       }}
                     >
-                      <strong style={{ color: "#1a3668", fontSize: "15px" }}>
-                        Certificate {index + 1} of {results.length}
-                      </strong>
                       <span
                         style={{
                           background: cert.kind === "hsfa" ? "#fef9c3" : "#e0f2fe",
