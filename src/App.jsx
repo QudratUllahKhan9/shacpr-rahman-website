@@ -25,17 +25,6 @@ function formatCertDate(dateInput) {
   return `${String(day).padStart(2, "0")}-${months[monthIdx]}-${year}`;
 }
 
-// ---------------------------------------------------------------------------
-// ONE record prints FOUR documents, and each document has its OWN course name,
-// so every QR has to say WHICH document was scanned:
-//
-//   ?id=112290&c=1  page 1 · red certificate     -> courseRed1
-//   ?id=112290&c=2  page 2 · red certificate     -> courseRed2
-//   ?id=112290&c=3  page 3 · blue BLS card       -> courseBlue
-//   ?id=112290&c=4  page 4 · yellow HSFA card    -> courseYellow
-//
-// `page=red1|red2|blue|yellow` is accepted as an alias. When the key is
-// missing (old printed QR codes) the record's own courseName is shown.
 const PAGE_KEYS = ["red1", "red2", "blue", "yellow"];
 
 const PAGE_NUM = { red1: "1", red2: "2", blue: "3", yellow: "4" };
@@ -47,7 +36,6 @@ const PAGE_ALIASES = {
   yellow: ["yellow", "4", "p4", "hsfa", "card2", "card-2"],
 };
 
-// every backend field name accepted for a page's course
 const PAGE_FIELDS = {
   red1: ["courseRed1", "course1", "courseName1", "courseNameRed1"],
   red2: ["courseRed2", "course2", "courseName2", "courseNameRed2"],
@@ -55,7 +43,6 @@ const PAGE_FIELDS = {
   yellow: ["courseYellow", "course4", "courseName4", "courseNameYellow"],
 };
 
-// used only when the record has no per-page value
 const PAGE_DEFAULTS = {
   red1: "SHA BLS PROVIDER",
   red2: "SHA HSFA CPR AED COURSE",
@@ -69,16 +56,6 @@ const isHsfaName = (v) =>
 const isBlsName = (v) => /\bbls\b/i.test(v || "");
 
 const ID_SUFFIX = { bls: "-BLS", hsfa: "-HSFA" };
-
-const CERT_LABEL = {
-  hsfa: "SHA HSFA CPR AED COURSE",
-  bls: "SHA BLS Provider",
-};
-
-const CERT_DOCS = {
-  hsfa: "Certificate (Red) — 2nd · Heartsaver First Aid Card (Yellow)",
-  bls: "Certificate (Red) · BLS Provider Card (Blue)",
-};
 
 const CERT_DEFAULT_COURSE = {
   hsfa: "SHA HSFA CPR AED COURSE",
@@ -136,7 +113,6 @@ function pageCoursesOf(item) {
   return out;
 }
 
-// The course THIS document must show. pageKey comes from the scanned QR.
 export function courseForScannedPage(item, pageKey) {
   if (!item) return "";
   const main = String(item.courseName || "").trim();
@@ -304,10 +280,8 @@ function mapOneCertificate(item, kind) {
 
   return {
     kind,
-    label: CERT_LABEL[kind],
     eCertificateID: id,
     courseName: course,
-    documents: CERT_DOCS[kind],
     holderName:
       item.holderName ||
       item.participantName ||
@@ -328,7 +302,6 @@ function mapOneCertificate(item, kind) {
       item.expiryDate || item.validUntil || item.validTo || item.expireDate || ""
     ),
     status: item.status || (item.active === false ? "Inactive" : "Active"),
-    registrationId: item.registrationId || item.regId || "",
     raw: item,
   };
 }
@@ -355,7 +328,6 @@ function inferCertificateKind(entry, fallbackItem) {
   return "";
 }
 
-// Always returns AT MOST ONE certificate matching the requested ID / kind.
 function mapSingleCertificate(payload, requestedId = "", requestedPageKey = "") {
   const item =
     payload?.certificate ||
@@ -381,9 +353,6 @@ function mapSingleCertificate(payload, requestedId = "", requestedPageKey = "") 
         const kind = inferCertificateKind(entry, merged) || "bls";
         const mapped = mapOneCertificate(merged, kind);
         if (mapped && entry.courseName) mapped.courseName = entry.courseName;
-        if (mapped && Array.isArray(entry.documents)) {
-          mapped.documents = entry.documents.join(" · ");
-        }
         return mapped;
       })
       .filter(Boolean);
@@ -413,7 +382,6 @@ function mapSingleCertificate(payload, requestedId = "", requestedPageKey = "") 
     if (kindMatch) return [kindMatch];
   }
 
-  // Never show both certificates together; return only the first match.
   return [mappedList[0]];
 }
 
@@ -426,10 +394,15 @@ export default function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [pageKey, setPageKey] = useState("");
 
+  const scrollToTopSmooth = useCallback(() => {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, []);
+
   const loadCertificateById = useCallback(async (idValue, pageArg) => {
     const trimmedId = String(idValue || "").trim();
     const nextPageKey = resolvePageKey(pageArg);
     if (pageArg !== undefined) setPageKey(nextPageKey);
+
     if (!trimmedId) {
       setSearchMessage("Please enter an eCertificate ID.");
       return;
@@ -437,17 +410,6 @@ export default function App() {
 
     setLoading(true);
     setSearchMessage("");
-
-    try {
-      const nextUrl = `/Certificates/VerifyECertifictae?id=${encodeURIComponent(
-        trimmedId
-      )}${nextPageKey ? `&c=${PAGE_NUM[nextPageKey]}` : ""}`;
-      if (window.location.pathname + window.location.search !== nextUrl) {
-        window.history.pushState({}, "", nextUrl);
-      }
-    } catch {
-      // Ignore history API restrictions
-    }
 
     const endpoints = [
       `${BACKEND_URL}/api/certificates/${encodeURIComponent(trimmedId)}`,
@@ -488,11 +450,12 @@ export default function App() {
     if (resolved) {
       setResults(resolved);
       setSearchMessage("");
+      scrollToTopSmooth();
     } else {
       setResults([]);
       setSearchMessage(`No certificate found for "${trimmedId}".`);
     }
-  }, []);
+  }, [scrollToTopSmooth]);
 
   useEffect(() => {
     const searchParams = new URLSearchParams(window.location.search);
@@ -507,7 +470,6 @@ export default function App() {
       "";
 
     if (queryId) {
-      setCertId(queryId);
       setPageKey(resolvePageKey(queryPage));
       loadCertificateById(queryId, queryPage);
     }
@@ -515,7 +477,18 @@ export default function App() {
 
   const handleVerify = (e) => {
     e.preventDefault();
-    loadCertificateById(certId, PAGE_NUM[pageKey] || "");
+    const trimmedId = String(certId || "").trim();
+    if (!trimmedId) {
+      setSearchMessage("Please enter an eCertificate ID.");
+      return;
+    }
+
+    const activePage = resolvePageKey(pageKey);
+    const targetUrl = `/Certificates/VerifyECertifictae?id=${encodeURIComponent(
+      trimmedId
+    )}${activePage ? `&c=${PAGE_NUM[activePage]}` : ""}`;
+
+    window.location.assign(targetUrl);
   };
 
   return (
@@ -677,38 +650,6 @@ export default function App() {
                     className="details-table cert-result"
                     key={cert.eCertificateID || index}
                   >
-                    <div
-                      className="cert-result-head"
-                      style={{
-                        display: "flex",
-                        flexWrap: "wrap",
-                        gap: "6px 12px",
-                        alignItems: "baseline",
-                        padding: "10px 0 8px",
-                        borderBottom: "1px solid #e5e7eb",
-                        marginBottom: "6px",
-                      }}
-                    >
-                      <span
-                        style={{
-                          background: cert.kind === "hsfa" ? "#fef9c3" : "#e0f2fe",
-                          color: "#0f172a",
-                          borderRadius: "999px",
-                          padding: "2px 10px",
-                          fontSize: "12px",
-                          fontWeight: 600,
-                        }}
-                      >
-                        {cert.label}
-                      </span>
-                      <span style={{ marginLeft: "auto", fontSize: "13px" }}>
-                        eCertificate ID:&nbsp;
-                        <strong style={{ fontFamily: "monospace" }}>
-                          {cert.eCertificateID}
-                        </strong>
-                      </span>
-                    </div>
-
                     <div className="details-row">
                       <span className="details-label">Certificate Holder Name:</span>
                       <span className="details-value">{cert.holderName}</span>
@@ -716,10 +657,6 @@ export default function App() {
                     <div className="details-row">
                       <span className="details-label">Course Name:</span>
                       <span className="details-value">{cert.courseName}</span>
-                    </div>
-                    <div className="details-row">
-                      <span className="details-label">Document(s):</span>
-                      <span className="details-value">{cert.documents}</span>
                     </div>
                     <div className="details-row">
                       <span className="details-label">Training Center:</span>
@@ -737,12 +674,6 @@ export default function App() {
                       <span className="details-label">Certificate Status:</span>
                       <span className="details-value">{cert.status}</span>
                     </div>
-                    {cert.registrationId && (
-                      <div className="details-row">
-                        <span className="details-label">Registration ID:</span>
-                        <span className="details-value">{cert.registrationId}</span>
-                      </div>
-                    )}
                   </div>
                 ))}
               </div>
