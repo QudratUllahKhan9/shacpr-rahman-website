@@ -878,8 +878,15 @@ select {
     margin: 18px 0 22px;
   }
 
+  .details-table {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 4px;
+  }
+
   .details-row {
-    grid-template-columns: 136px minmax(0, 1fr);
+    grid-template-columns: 136px max-content;
+    min-width: max-content;
     gap: 12px;
     align-items: center;
     font-size: 12px;
@@ -893,8 +900,8 @@ select {
   .details-value {
     min-width: 0;
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    overflow: visible;
+    text-overflow: clip;
   }
 
   .portal-footer {
